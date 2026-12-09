@@ -7,163 +7,234 @@
 # 3. Road connections and travel costs
 # 4. City map drawing functions
 
-"""Rider Rush city graph and map renderer (Member 3).
+"""Rider Rush: 48-node fictional city (Member 3).
 
-Coordinates are LOCAL to the 840 x 480 map panel, not the full game window.
+Coordinates are LOCAL to an 840 x 480 Pygame surface. The GUI member
+places that surface at (20, 110) in the main window.
+
+Public functions preserved from the team starter:
+    create_city() -> {"nodes": ..., "graph": ...}
+    draw_city(surface, city, riders) -> None
+    draw_route(surface, city, path, color=...) -> None
+
+Run preview from the RiderRush root folder:
+    python -m navigation.city_map
 """
 
 import pygame
 
 MAP_WIDTH = 840
 MAP_HEIGHT = 480
+ROWS = 6
+COLS = 8
 
-# Shared specification: each node has position, type and name.
-RESTAURANTS = {"N01": "Burger House", "N04": "Pizza Point", "N09": "Coffee Corner"}
-CUSTOMERS = {"N07": "City Mall", "N12": "Green Apartments", "N16": "Sunset Villas"}
+# Keep these IDs fixed: the delivery and integration members will use them.
+RESTAURANTS = {
+    "N01": "Burger House",
+    "N08": "Pizza Point",
+    "N19": "Coffee Corner",
+    "N25": "Taco Town",
+    "N38": "Noodle Hub",
+    "N44": "Wrap Station",
+}
+CUSTOMERS = {
+    "N04": "City Mall", "N06": "Central Offices",
+    "N11": "Green Apartments", "N15": "Maple Residence",
+    "N21": "Sunset Villas", "N24": "Lake View",
+    "N28": "North Hostel", "N31": "Tech Plaza",
+    "N35": "Garden Homes", "N40": "South Campus",
+    "N43": "Library Square", "N47": "West Apartments",
+}
 
-ROAD = (74, 89, 108)
-ROAD_EDGE = (185, 198, 206)
-BG = (169, 204, 175)
-INTERSECTION = (54, 66, 82)
+# Missing connections produce alternate routes and interesting dead ends.
+# An item (a,b) represents one UNDIRECTED street that does not exist.
+CLOSED_IN_LAYOUT = {
+    (2, 3), (5, 6), (10, 11), (13, 14),
+    (18, 19), (22, 23), (26, 27), (29, 30),
+    (34, 35), (37, 38), (42, 43),
+    (8, 16), (12, 20), (19, 27), (30, 38),
+    (33, 41), (39, 47),
+}
+
+ROAD = (66, 78, 96)
+ROAD_EDGE = (193, 205, 209)
+BG = (166, 204, 178)
+INTERSECTION = (51, 65, 83)
 ORANGE = (251, 146, 60)
 PURPLE = (129, 140, 248)
 WHITE = (248, 250, 252)
 
 
+def _node_id(number):
+    return f"N{number:02d}"
+
+
 def create_city():
-    """Return independent node and undirected road dictionaries."""
+    """Create an independent 48-node city with undirected weighted roads."""
     nodes = {}
-    for row in range(4):
-        for col in range(4):
-            index = row * 4 + col + 1
-            node_id = f"N{index:02d}"
+    for row in range(ROWS):
+        for col in range(COLS):
+            number = row * COLS + col + 1
+            node_id = _node_id(number)
             kind = "Intersection"
-            name = f"Junction {index}"
+            name = f"Junction {number}"
             if node_id in RESTAURANTS:
                 kind, name = "Restaurant", RESTAURANTS[node_id]
             elif node_id in CUSTOMERS:
                 kind, name = "Customer", CUSTOMERS[node_id]
+            # All locations fit comfortably inside 840 x 480.
             nodes[node_id] = {
-                "position": (100 + col * 200, 70 + row * 110),
+                "position": (65 + col * 101, 45 + row * 77),
                 "type": kind,
                 "name": name,
             }
 
     graph = {node_id: {} for node_id in nodes}
 
-    def add_road(a, b, distance, base_time):
-        # Separate dictionaries are essential: traffic may change each direction.
+    def add_road(first, second, distance, base_time):
+        a, b = _node_id(first), _node_id(second)
+        # Separate dict objects: traffic can update either direction.
         graph[a][b] = {"distance": distance, "base_time": base_time,
                        "travel_time": base_time}
         graph[b][a] = {"distance": distance, "base_time": base_time,
                        "travel_time": base_time}
 
-    for row in range(4):
-        for col in range(4):
-            i = row * 4 + col + 1
-            here = f"N{i:02d}"
-            if col < 3:
-                add_road(here, f"N{i + 1:02d}", distance=5, base_time=3)
-            if row < 3:
-                add_road(here, f"N{i + 4:02d}", distance=6, base_time=4)
+    for row in range(ROWS):
+        for col in range(COLS):
+            number = row * COLS + col + 1
+            if col + 1 < COLS:
+                # Mixed travel times let A* respond to costs rather than just edges.
+                distance = 5 + (row % 3)
+                base_time = 3 + ((row + col) % 3)
+                add_road(number, number + 1, distance, base_time)
+            if row + 1 < ROWS:
+                distance = 6 + (col % 3)
+                base_time = 4 + ((row + 2 * col) % 3)
+                add_road(number, number + COLS, distance, base_time)
+
+    # Remove optional streets only when doing so keeps the WHOLE city connected.
+    # This protects the delivery simulation from unreachable locations.
+    def is_connected():
+        seen = {"N01"}
+        pending = ["N01"]
+        while pending:
+            here = pending.pop()
+            for neighbor in graph[here]:
+                if neighbor not in seen:
+                    seen.add(neighbor)
+                    pending.append(neighbor)
+        return len(seen) == len(nodes)
+
+    for first, second in sorted(CLOSED_IN_LAYOUT):
+        a, b = _node_id(first), _node_id(second)
+        if b not in graph[a]:
+            continue
+        road_ab = graph[a].pop(b)
+        road_ba = graph[b].pop(a)
+        if not is_connected():
+            graph[a][b] = road_ab
+            graph[b][a] = road_ba
+
     return {"nodes": nodes, "graph": graph}
 
 
-def draw_city(surface, city, riders):
-    """Draw city on an 840x480 LOCAL map surface; return nothing.
+def _draw_blocks(surface):
+    """Simple placeholder decorations; later we can polish them separately."""
+    for row in range(ROWS - 1):
+        for col in range(COLS - 1):
+            x = 77 + col * 101
+            y = 58 + row * 77
+            area = pygame.Rect(x, y, 77, 50)
+            if (row + col) % 5 == 0:
+                pygame.draw.rect(surface, (112, 172, 126), area, border_radius=7)
+                for dx, dy in ((20, 18), (55, 33)):
+                    pygame.draw.circle(surface, (57, 124, 80), (x + dx, y + dy), 9)
+            else:
+                pygame.draw.rect(surface, (124, 158, 144), area.move(2, 3), border_radius=6)
+                pygame.draw.rect(surface,
+                                 (227, 209, 178) if (row + col) % 2 else (173, 195, 211),
+                                 area, border_radius=6)
+                pygame.draw.rect(surface, (175, 128, 111),
+                                 pygame.Rect(x + 9, y + 10, 19, 26), border_radius=3)
+                pygame.draw.rect(surface, (105, 145, 180),
+                                 pygame.Rect(x + 43, y + 10, 23, 26), border_radius=3)
 
-    Caller can blit this surface at (20, 110) in the 1280x720 game window.
-    """
+
+def draw_city(surface, city, riders):
+    """Draw the map in LOCAL coordinates; do not modify the game state."""
     surface.fill(BG)
     nodes = city["nodes"]
     graph = city["graph"]
+    _draw_blocks(surface)
 
-    # Decorative city blocks sit between the roads (never on a road).
-    for row in range(3):
-        for col in range(3):
-            left = 124 + col * 200
-            top = 88 + row * 110
-            block = pygame.Rect(left, top, 151, 75)
-            pygame.draw.rect(surface, (132, 173, 142), block.move(3, 4), border_radius=10)
-            pygame.draw.rect(surface, (226, 216, 187) if (row + col) % 3 else (115, 160, 124),
-                             block, border_radius=10)
-            if (row + col) % 3:
-                pygame.draw.rect(surface, (189, 130, 105),
-                                 pygame.Rect(left + 16, top + 13, 48, 45), border_radius=5)
-                pygame.draw.rect(surface, (119, 151, 182),
-                                 pygame.Rect(left + 86, top + 15, 47, 40), border_radius=5)
-            else:
-                for dx, dy in [(38, 30), (92, 45), (124, 24)]:
-                    pygame.draw.circle(surface, (56, 131, 85), (left + dx, top + dy), 12)
-
-    # Road drawing: each undirected edge is drawn once.
+    # Draw each undirected road once.
     for a, neighbors in graph.items():
-        for b in neighbors:
+        for b, road in neighbors.items():
             if a >= b:
                 continue
             p1 = nodes[a]["position"]
             p2 = nodes[b]["position"]
-            pygame.draw.line(surface, ROAD_EDGE, p1, p2, 37)
-            pygame.draw.line(surface, ROAD, p1, p2, 31)
-            pygame.draw.line(surface, (131, 147, 164), p1, p2, 2)
+            pygame.draw.line(surface, ROAD_EDGE, p1, p2, 19)
+            pygame.draw.line(surface, ROAD, p1, p2, 15)
+            pygame.draw.line(surface, (160, 171, 182), p1, p2, 1)
 
-    # Important map markers and readable IDs.
-    font = pygame.font.SysFont("arial", 13, bold=True)
-    small = pygame.font.SysFont("arial", 11)
-    for node_id, details in nodes.items():
-        x, y = details["position"]
-        kind = details["type"]
+    font = pygame.font.SysFont("arial", 11, bold=True)
+    mini = pygame.font.SysFont("arial", 10)
+    for node_id, info in nodes.items():
+        x, y = info["position"]
+        kind = info["type"]
         color = ORANGE if kind == "Restaurant" else PURPLE if kind == "Customer" else INTERSECTION
-        radius = 15 if kind != "Intersection" else 8
-        pygame.draw.circle(surface, (255, 255, 255), (x, y), radius + 3)
+        radius = 11 if kind != "Intersection" else 7
+        pygame.draw.circle(surface, WHITE, (x, y), radius + 2)
         pygame.draw.circle(surface, color, (x, y), radius)
-        label = font.render(node_id[1:], True, WHITE)
-        surface.blit(label, label.get_rect(center=(x, y)))
         if kind != "Intersection":
-            text = small.render(details["name"], True, (20, 38, 45))
-            box = text.get_rect(midtop=(x, y + 20))
-            # Keep labels within the local map area.
-            box.clamp_ip(surface.get_rect())
-            pygame.draw.rect(surface, (241, 245, 249), box.inflate(8, 5), border_radius=4)
-            surface.blit(text, box)
+            label = font.render(node_id[1:], True, WHITE)
+            surface.blit(label, label.get_rect(center=(x, y)))
+        # All IDs can be inspected by holding N in the standalone preview;
+        # this function deliberately avoids covering the map with 48 labels.
 
-    # Rider rendering supports the shared Rider.position tuple.
     for rider in riders:
         pos = getattr(rider, "position", None)
         if pos is None:
             continue
-        x, y = round(pos[0]), round(pos[1])
-        pygame.draw.circle(surface, (22, 163, 74), (x, y), 12)
-        pygame.draw.circle(surface, WHITE, (x, y), 12, 2)
-        rid = str(getattr(rider, "rider_id", "R"))
-        label = font.render(rid, True, WHITE)
-        surface.blit(label, label.get_rect(center=(x, y)))
+        px, py = round(pos[0]), round(pos[1])
+        pygame.draw.circle(surface, (22, 163, 74), (px, py), 10)
+        pygame.draw.circle(surface, WHITE, (px, py), 10, 2)
+        label = font.render(str(getattr(rider, "rider_id", "R")), True, WHITE)
+        surface.blit(label, label.get_rect(center=(px, py)))
 
 
 def draw_route(surface, city, path, color=(34, 197, 94)):
-    """Optional overlay: call after draw_city to highlight a calculated route."""
+    """Draw an already-calculated route; call after draw_city."""
     points = [city["nodes"][node_id]["position"] for node_id in path]
     if len(points) >= 2:
-        pygame.draw.lines(surface, color, False, points, 7)
+        pygame.draw.lines(surface, color, False, points, 5)
     for point in points:
-        pygame.draw.circle(surface, color, point, 6)
+        pygame.draw.circle(surface, color, point, 5)
 
 
 def preview():
-    """Standalone map preview; doesn't change the shared game main.py."""
+    """Run a standalone preview without changing shared main.py."""
     pygame.init()
     screen = pygame.display.set_mode((MAP_WIDTH, MAP_HEIGHT))
-    pygame.display.set_caption("Rider Rush | Member 3 City Preview")
+    pygame.display.set_caption("Rider Rush | 48-node City Preview")
     clock = pygame.time.Clock()
     city = create_city()
+    font = pygame.font.SysFont("arial", 11, bold=True)
     running = True
     while running:
+        show_ids = pygame.key.get_pressed()[pygame.K_n]
         for event in pygame.event.get():
-            if event.type == pygame.QUIT:
-                running = False
-            if event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
+            if event.type == pygame.QUIT or (event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE):
                 running = False
         draw_city(screen, city, riders=[])
+        if show_ids:
+            for node_id, info in city["nodes"].items():
+                text = font.render(node_id[1:], True, (255, 255, 255))
+                x, y = info["position"]
+                bg = pygame.Rect(x - 10, y - 8, 20, 16)
+                pygame.draw.rect(screen, (21, 39, 53), bg, border_radius=4)
+                screen.blit(text, text.get_rect(center=(x, y)))
         pygame.display.flip()
         clock.tick(60)
     pygame.quit()
