@@ -36,3 +36,19 @@ class GameState:
         # Performance information
         self.metrics = {}
         self.results = {}
+                # Upcoming delivery stops for each rider
+        self.delivery_plans = {}
+
+        # Shared scenario information
+        self.order_schedule = []
+        self.traffic_schedule = []
+
+        # Track processed scenario events
+        self.next_order_index = 0
+        self.next_traffic_index = 0
+
+        # Algorithm comparison results
+        self.route_comparison = {}
+
+        # General game messages
+        self.message = ""
