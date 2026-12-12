@@ -4,7 +4,7 @@
 
 from navigation.bfs import bfs
 from navigation.dfs import dfs
-from navigation.Astar import astar
+from navigation.astar import astar
 
 
 def find_route(city, start, goal, algorithm):
