@@ -16,6 +16,7 @@ class Order:
 
         self.status = "Pending"
         self.assigned_rider = None
+        self.algorithm = DEFAULT_ALGORITHM
 
         self.pickup_time = None
         self.delivery_time = None

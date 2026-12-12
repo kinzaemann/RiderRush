@@ -1,0 +1,270 @@
+from game.human_mode import human_assign_order
+from delivery.orders import change_priority
+from game.scoring import calculate_score
+from game.metrics import calculate_metrics
+from navigation.movement import update_movement
+from delivery.orders import next_stop, complete_stop, get_order
+from config import SHIFT_DURATION, RANDOM_SEED
+from navigation.city_map import create_city
+from navigation.route_finder import find_route
+from navigation.traffic import update_traffic
+from navigation.movement import update_movement
+
+from delivery.orders import (
+    create_riders, generate_scenario, load_scenario,
+    release_orders, assign_order, change_priority,
+    next_stop, complete_stop, get_order, get_rider,
+    free_slots
+)
+
+from delivery.planning import make_travel
+from navigation.route_finder import find_route
+from delivery.planning import make_travel
+from delivery.ai_planner import plan_ai
+
+
+def start_shift(state):
+
+    state.city = create_city()
+    state.riders = create_riders(state.city, state.difficulty)
+
+    state.elapsed_time = 0.0
+    state.time_left = float(SHIFT_DURATION)
+    state.score = 0
+    state.paused = False
+
+    state.selected_order_id = None
+    state.selected_rider_id = None
+    state.route_result = None
+    state.route_comparison = {}
+    state.ai_logs = []
+    state.results = {}
+    state.message = ""
+
+    state._scenario = generate_scenario(
+        state.city, state.difficulty, RANDOM_SEED
+    )
+
+    load_scenario(state, state._scenario)
+    update_traffic(state.city, 0)
+    release_orders(state, state._scenario)
+
+    if state.mode == "AI":
+        state.algorithm = "A*"
+        dispatch_ai(state)
+
+    state.screen = "game"
+
+
+def dispatch_ai(state):
+
+    travel = make_travel(state.city, find_route, "A*")
+    plan_ai(state, travel)
+
+
+def update_game(state, dt):
+
+    if state.screen != "game" or state.paused:
+        return
+
+    if state.time_left <= 0 or dt <= 0:
+        return
+
+    dt = min(dt, state.time_left)
+
+    state.elapsed_time += dt
+    state.time_left = max(
+        0.0, SHIFT_DURATION - state.elapsed_time
+    )
+
+    update_traffic(state.city, state.elapsed_time)
+
+    new_orders = release_orders(state, state._scenario)
+
+    if state.mode == "AI" and new_orders:
+        dispatch_ai(state)
+    move_riders(state, dt)
+    calculate_score(state)
+
+    if state.time_left <= 0:
+        finish_shift(state)
+
+def move_riders(state, dt):
+
+    for rider in state.riders:
+
+        stop = next_stop(state, rider.rider_id)
+
+        if stop is None:
+            rider.status = "Idle"
+            continue
+
+        order_id, action, destination = stop
+
+        order = get_order(state, order_id)
+
+        if state.mode == "AI":
+            algorithm = "A*"
+        else:
+            algorithm = order.algorithm
+
+        if rider.edge_progress == 0:
+
+            if rider.current_node == destination:
+                complete_stop(state, rider.rider_id)
+                rider.current_path = []
+                rider.path_index = 0
+                rider.target_node = None
+                continue
+
+            result = find_route(
+                state.city,
+                rider.current_node,
+                destination,
+                algorithm
+            )
+
+            if not result["found"]:
+                continue
+
+            rider.current_path = result["path"]
+            rider.path_index = 0
+            rider.algorithm = algorithm
+
+        update_movement(rider, state.city, dt)
+
+        if (rider.current_node == destination
+                and rider.edge_progress == 0):
+
+            complete_stop(state, rider.rider_id)
+            rider.current_path = []
+            rider.path_index = 0
+            rider.target_node = None
+
+            if state.mode == "AI":
+                dispatch_ai(state)
+
+        rider.available = (
+            len(rider.assigned_orders) < rider.capacity
+        )
+
+        stop = next_stop(state, rider.rider_id)
+
+        if stop is None:
+            rider.status = "Idle"
+        elif stop[1] == "pickup":
+            rider.status = "Picking Up"
+        else:
+            rider.status = "Delivering"
+       
+def finish_shift(state):
+
+    state.time_left = 0.0
+    calculate_score(state)
+
+    state.results = calculate_metrics(state)
+    state.metrics[state.mode] = state.results.copy()
+
+    state.screen = "results"
+
+
+def handle_action(state, action):
+
+    if not action:
+        return
+
+    name = action.get("action")
+
+    if name == "select_human":
+        state.mode = "Human"
+        state.screen = "setup"
+
+    elif name == "select_ai":
+        state.mode = "AI"
+        state.screen = "setup"
+
+    elif name == "select_easy":
+        state.difficulty = "Easy"
+
+    elif name == "select_medium":
+        state.difficulty = "Medium"
+
+    elif name == "select_hard":
+        state.difficulty = "Hard"
+
+    elif name == "toggle_hill_climbing":
+        state.hill_climbing_enabled = not state.hill_climbing_enabled
+
+    elif name in ("start_game", "restart_game"):
+        start_shift(state)
+
+    elif name == "go_home":
+        state.screen = "home"
+
+    elif name == "pause_game":
+        state.paused = True
+
+    elif name == "resume_game":
+        state.paused = False
+
+    elif name == "end_shift":
+        finish_shift(state)
+
+    elif name == "select_order":
+        state.selected_order_id = action.get("order_id")
+
+    elif name == "select_rider":
+        state.selected_rider_id = action.get("rider_id")
+    elif name == "compare_routes":
+        compare_routes(state)
+
+    elif state.mode == "Human":
+
+        if name == "select_bfs":
+            state.algorithm = "BFS"
+
+        elif name == "select_dfs":
+            state.algorithm = "DFS"
+
+        elif name == "select_astar":
+            state.algorithm = "A*"
+
+        elif name == "assign_order" and not state.paused:
+            human_assign_order(
+                state,
+                action.get("order_id", state.selected_order_id),
+                action.get("rider_id", state.selected_rider_id)
+            )
+
+        elif name == "change_priority" and not state.paused:
+            change_priority(
+                state,
+                action.get("order_id", state.selected_order_id)
+            )
+def compare_routes(state):
+
+    order = get_order(state, state.selected_order_id)
+    rider = get_rider(state, state.selected_rider_id)
+
+    if order is None or rider is None:
+        state.message = "Select an order and a rider first!"
+        return
+
+    if order.status == "Collected":
+        destination = order.customer
+    else:
+        destination = order.restaurant
+
+    results = {}
+
+    for algorithm in ("BFS", "DFS", "A*"):
+
+        results[algorithm] = find_route(
+            state.city,
+            rider.current_node,
+            destination,
+            algorithm
+        )
+
+    state.route_result = results
+    state.route_comparison = results
