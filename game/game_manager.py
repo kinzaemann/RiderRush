@@ -2,7 +2,7 @@ from config import SHIFT_DURATION, RANDOM_SEED
 
 from navigation.city_map import create_city
 from navigation.route_finder import find_route
-from navigation.traffic import update_traffic
+from navigation.traffic import update_traffic, TRAFFIC_INTERVAL
 from navigation.movement import update_movement
 
 from delivery.orders import (
@@ -67,7 +67,7 @@ def update_game(state, dt):
         return
 
     dt = min(dt, state.time_left)
-
+    previous_period = int(state.elapsed_time // TRAFFIC_INTERVAL)
     state.elapsed_time += dt
     state.time_left = max(
         0.0, state.time_left - dt
@@ -77,8 +77,17 @@ def update_game(state, dt):
 
     new_orders = release_orders(state, state._scenario)
 
-    if state.mode == "AI" and new_orders:
-        dispatch_ai(state)
+    current_period = int(state.elapsed_time // TRAFFIC_INTERVAL)
+
+    traffic_changed = current_period != previous_period
+
+    if state.mode == "AI":
+
+        if traffic_changed:
+            state.ai_logs.append("Traffic changed: AI replanning")
+
+        if new_orders or traffic_changed:
+            dispatch_ai(state)
     move_riders(state, dt)
     calculate_score(state)
 
@@ -93,7 +102,21 @@ def move_riders(state, dt):
         stop = next_stop(state, rider.rider_id)
 
         if stop is None:
-            rider.status = "Idle"
+
+            if rider.edge_progress > 0:
+                rider.current_path = rider.current_path[
+                    :rider.path_index + 2
+                ]
+                update_movement(rider, state.city, dt)
+            else:
+                rider.current_path = []
+                rider.path_index = 0
+                rider.target_node = None
+                rider.status = "Idle"
+
+            rider.available = (
+                len(rider.assigned_orders) < rider.capacity
+            )
             continue
 
         order_id, action, destination = stop
@@ -104,6 +127,20 @@ def move_riders(state, dt):
             algorithm = "A*"
         else:
             algorithm = order.algorithm
+        if (
+            rider.edge_progress > 0
+            and rider.current_path
+            and rider.current_path[-1] != destination
+        ):
+            rider.current_path = rider.current_path[
+                :rider.path_index + 2
+            ]
+            update_movement(rider, state.city, dt)
+
+            rider.available = (
+                len(rider.assigned_orders) < rider.capacity
+            )
+            continue
 
         if rider.edge_progress == 0:
 
@@ -177,6 +214,13 @@ def finish_shift(state):
     calculate_score(state)
 
     state.results = calculate_metrics(state)
+
+    # Only compare results from the same difficulty
+    if getattr(state, "metrics_difficulty", None) != state.difficulty:
+        state.metrics = {}
+
+    state.metrics_difficulty = state.difficulty
+
     state.metrics[state.mode] = state.results.copy()
 
     state.screen = "results"

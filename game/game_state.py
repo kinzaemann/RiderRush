@@ -36,6 +36,7 @@ class GameState:
         # Performance information
         self.metrics = {}
         self.results = {}
+        self.metrics_difficulty = None
         # Upcoming delivery stops for each rider
         self.delivery_plans = {}
 
