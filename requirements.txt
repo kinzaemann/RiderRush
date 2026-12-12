@@ -1,0 +1,6 @@
+pygame==2.6.1
+matplotlib==3.10.0
+
+
+#install the libary using the command below
+# pip install -r requirements.txt

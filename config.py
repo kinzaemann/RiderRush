@@ -1,19 +1,56 @@
-# Window settings
-WIDTH = 1280
-HEIGHT = 720
-FPS = 60
+# ==============================
+# RIDER RUSH - CONFIGURATION
+# ==============================
 
-# Game information
+# Window settings
+SCREEN_WIDTH = 1280
+SCREEN_HEIGHT = 720
+FPS = 60
 TITLE = "Rider Rush"
 
-# Colors
-BACKGROUND = (15, 23, 42)
-PANEL = (30, 41, 59)
-ORANGE = (249, 115, 22)
-WHITE = (255, 255, 255)
-GRAY = (148, 163, 184)
+# Game settings
+MAX_RIDERS = 3
+RIDER_CAPACITY = 2
+SHIFT_DURATION = 120
 
-# Navigation algorithm colors
-BFS_COLOR = (56, 189, 248)
-DFS_COLOR = (234, 179, 8)
-ASTAR_COLOR = (34, 197, 94)
+# Scoring settings
+ON_TIME_SCORE = 100
+LATE_SCORE = 30
+UNDELIVERED_PENALTY = 50
+DISTANCE_PENALTY = 1
+
+# Default navigation algorithm
+DEFAULT_ALGORITHM = "A*"
+
+# Map area
+MAP_X = 20
+MAP_Y = 110
+MAP_WIDTH = 840
+MAP_HEIGHT = 480
+
+# Difficulty settings
+DIFFICULTY_SETTINGS = {
+    "Easy": {
+        "riders": 2,
+        "order_interval": 15,
+        "delivery_deadline": 60,
+        "traffic": "Low"
+    },
+
+    "Medium": {
+        "riders": 3,
+        "order_interval": 10,
+        "delivery_deadline": 45,
+        "traffic": "Medium"
+    },
+
+    "Hard": {
+        "riders": 3,
+        "order_interval": 6,
+        "delivery_deadline": 30,
+        "traffic": "High"
+    }
+}
+
+# Default scenario seed
+RANDOM_SEED = 42
