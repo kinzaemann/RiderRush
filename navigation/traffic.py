@@ -98,4 +98,3 @@ def test_traffic():
 
 if __name__ == "__main__":
     test_traffic()
-

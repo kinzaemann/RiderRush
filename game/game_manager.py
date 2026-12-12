@@ -1,10 +1,5 @@
-from game.human_mode import human_assign_order
-from delivery.orders import change_priority
-from game.scoring import calculate_score
-from game.metrics import calculate_metrics
-from navigation.movement import update_movement
-from delivery.orders import next_stop, complete_stop, get_order
 from config import SHIFT_DURATION, RANDOM_SEED
+
 from navigation.city_map import create_city
 from navigation.route_finder import find_route
 from navigation.traffic import update_traffic
@@ -12,15 +7,16 @@ from navigation.movement import update_movement
 
 from delivery.orders import (
     create_riders, generate_scenario, load_scenario,
-    release_orders, assign_order, change_priority,
-    next_stop, complete_stop, get_order, get_rider,
-    free_slots
+    release_orders, change_priority, next_stop,
+    complete_stop, get_order, get_rider
 )
 
 from delivery.planning import make_travel
-from navigation.route_finder import find_route
-from delivery.planning import make_travel
 from delivery.ai_planner import plan_ai
+
+from game.scoring import calculate_score
+from game.metrics import calculate_metrics
+from game.human_mode import human_assign_order
 
 
 def start_shift(state):
@@ -74,7 +70,7 @@ def update_game(state, dt):
 
     state.elapsed_time += dt
     state.time_left = max(
-        0.0, SHIFT_DURATION - state.elapsed_time
+        0.0, state.time_left - dt
     )
 
     update_traffic(state.city, state.elapsed_time)
@@ -88,6 +84,7 @@ def update_game(state, dt):
 
     if state.time_left <= 0:
         finish_shift(state)
+
 
 def move_riders(state, dt):
 
@@ -111,38 +108,54 @@ def move_riders(state, dt):
         if rider.edge_progress == 0:
 
             if rider.current_node == destination:
-                complete_stop(state, rider.rider_id)
+                completed = complete_stop(state, rider.rider_id)
                 rider.current_path = []
                 rider.path_index = 0
                 rider.target_node = None
+
+                rider.available = (
+                    len(rider.assigned_orders) < rider.capacity
+                )
+                if completed is not None:
+                    rider.status = "Idle"
+                    if state.mode == "AI" and completed[1] == "deliver":
+                        dispatch_ai(state)
                 continue
 
-            result = find_route(
-                state.city,
-                rider.current_node,
-                destination,
-                algorithm
+            route_is_current = (
+                rider.current_path
+                and rider.current_path[-1] == destination
+                and rider.path_index < len(rider.current_path)
             )
 
-            if not result["found"]:
-                continue
+            if not route_is_current:
+                result = find_route(
+                    state.city,
+                    rider.current_node,
+                    destination,
+                    algorithm
+                )
 
-            rider.current_path = result["path"]
-            rider.path_index = 0
-            rider.algorithm = algorithm
+                if not result["found"]:
+                    continue
+
+                rider.current_path = result["path"]
+                rider.path_index = 0
+                rider.algorithm = algorithm
 
         update_movement(rider, state.city, dt)
 
         if (rider.current_node == destination
                 and rider.edge_progress == 0):
 
-            complete_stop(state, rider.rider_id)
+            completed = complete_stop(state, rider.rider_id)
             rider.current_path = []
             rider.path_index = 0
             rider.target_node = None
 
-            if state.mode == "AI":
-                dispatch_ai(state)
+            if state.mode == "AI" and completed is not None:
+                if completed[1] == "deliver":
+                    dispatch_ai(state)
 
         rider.available = (
             len(rider.assigned_orders) < rider.capacity
@@ -156,7 +169,8 @@ def move_riders(state, dt):
             rider.status = "Picking Up"
         else:
             rider.status = "Delivering"
-       
+
+
 def finish_shift(state):
 
     state.time_left = 0.0
@@ -195,8 +209,19 @@ def handle_action(state, action):
     elif name == "toggle_hill_climbing":
         state.hill_climbing_enabled = not state.hill_climbing_enabled
 
-    elif name in ("start_game", "restart_game"):
+    elif name == "start_game":
+        if state.screen == "home":
+            state.screen = "setup"
+        else:
+            start_shift(state)
+
+    elif name == "restart_game":
+        if action.get("mode") in ("Human", "AI"):
+            state.mode = action["mode"]
         start_shift(state)
+
+    elif name == "show_help":
+        state.screen = "help"
 
     elif name == "go_home":
         state.screen = "home"
@@ -241,6 +266,8 @@ def handle_action(state, action):
                 state,
                 action.get("order_id", state.selected_order_id)
             )
+
+
 def compare_routes(state):
 
     order = get_order(state, state.selected_order_id)
@@ -248,6 +275,10 @@ def compare_routes(state):
 
     if order is None or rider is None:
         state.message = "Select an order and a rider first!"
+        return
+
+    if order.status == "Delivered":
+        state.message = "This order has already been delivered!"
         return
 
     if order.status == "Collected":
