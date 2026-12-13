@@ -210,18 +210,25 @@ def move_riders(state, dt):
 
 def finish_shift(state):
 
+    completed_shift = state.elapsed_time >= SHIFT_DURATION - 0.001
+
     state.time_left = 0.0
     calculate_score(state)
 
     state.results = calculate_metrics(state)
 
     # Only compare results from the same difficulty
-    if getattr(state, "metrics_difficulty", None) != state.difficulty:
+    if state.metrics_difficulty != state.difficulty:
         state.metrics = {}
 
     state.metrics_difficulty = state.difficulty
 
-    state.metrics[state.mode] = state.results.copy()
+    # Only completed shifts qualify for comparison
+    if completed_shift:
+        state.metrics[state.mode] = state.results.copy()
+    else:
+        state.metrics.pop(state.mode, None)
+        state.message = "Incomplete shift: not eligible for comparison."
 
     state.screen = "results"
 
