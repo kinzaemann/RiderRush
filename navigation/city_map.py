@@ -92,6 +92,9 @@ def create_city():
     graph = {node_id: {} for node_id in nodes}
 
     def add_road(first, second, distance, base_time):
+        # Shorter road times: the whole 120-second shift remains playable.
+        # Distance stays unchanged; A* and movement share these travel times.
+        base_time = base_time / 4.0
         a, b = _node_id(first), _node_id(second)
         # Separate dict objects: traffic can update either direction.
         graph[a][b] = {"distance": distance, "base_time": base_time,
@@ -242,3 +245,4 @@ def preview():
 
 if __name__ == "__main__":
     preview()
+
