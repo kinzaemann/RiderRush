@@ -1,59 +1,69 @@
 import pygame
-from config import WIDTH, HEIGHT, FPS, TITLE, BACKGROUND, ORANGE, GRAY
+import ui
 
-# Initialize Pygame
-pygame.init()
+from config import SCREEN_WIDTH, SCREEN_HEIGHT, FPS, TITLE
+from game.game_state import GameState
+from game.game_manager import handle_action, update_game
+from navigation.city_map import create_city
 
-# Create the game window
-screen = pygame.display.set_mode((WIDTH, HEIGHT))
-pygame.display.set_caption(TITLE)
 
-# Control frame rate
-clock = pygame.time.Clock()
+def main():
 
-# Create fonts
-titleFont = pygame.font.SysFont("Arial", 72, bold=True)
-subtitleFont = pygame.font.SysFont("Arial", 24)
+    pygame.init()
 
-running = True
-
-# Main game loop
-while running:
-
-    # Handle events
-    for event in pygame.event.get():
-        if event.type == pygame.QUIT:
-            running = False
-
-    # Fill the background
-    screen.fill(BACKGROUND)
-
-    # Create title text
-    titleText = titleFont.render("RIDER RUSH", True, ORANGE)
-
-    titleRect = titleText.get_rect(
-        center=(WIDTH // 2, HEIGHT // 2 - 40)
+    screen = pygame.display.set_mode(
+        (SCREEN_WIDTH, SCREEN_HEIGHT)
     )
 
-    # Create subtitle text
-    subtitleText = subtitleFont.render(
-        "Human vs AI Delivery Management Game",
-        True,
-        GRAY
-    )
+    pygame.display.set_caption(TITLE)
+    clock = pygame.time.Clock()
 
-    subtitleRect = subtitleText.get_rect(
-        center=(WIDTH // 2, HEIGHT // 2 + 40)
-    )
+    state = GameState()
+    state.city = create_city()
+    state.metrics_difficulty = None
 
-    # Display text
-    screen.blit(titleText, titleRect)
-    screen.blit(subtitleText, subtitleRect)
+    drawers = {
+        "home": ui.draw_home_screen,
+        "help": ui.draw_help_screen,
+        "setup": ui.draw_setup_screen,
+        "game": ui.draw_game_screen,
+        "results": ui.draw_results_screen,
+        "comparison": ui.draw_results_screen
+    }
 
-    # Update the display
-    pygame.display.flip()
+    running = True
 
-    # Maintain frame rate
-    clock.tick(FPS)
+    while running:
 
-pygame.quit()
+        dt = clock.tick(FPS) / 1000.0
+
+        for event in pygame.event.get():
+
+            if event.type == pygame.QUIT:
+                running = False
+                break
+
+            action = ui.handle_event(event, state)
+
+            if action:
+
+                if action["action"] == "exit_game":
+                    running = False
+                    break
+
+                handle_action(state, action)
+
+        if not running:
+            break
+
+        update_game(state, dt)
+
+        drawers[state.screen](screen, state)
+
+        pygame.display.flip()
+
+    pygame.quit()
+
+
+if __name__ == "__main__":
+    main()

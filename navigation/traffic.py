@@ -60,7 +60,7 @@ def test_traffic():
     """Test traffic using our 48-node city."""
 
     from navigation.city_map import create_city
-    from navigation.Astar import astar
+    from navigation.astar import astar
 
     city = create_city()
 

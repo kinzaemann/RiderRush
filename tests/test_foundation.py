@@ -33,7 +33,7 @@ print("Rider class: PASSED")
 assert state.screen == "home"
 assert state.score == 0
 assert state.time_left == SHIFT_DURATION
-assert state.paused == False
+assert state.paused is False
 
 print("GameState class: PASSED")
 
