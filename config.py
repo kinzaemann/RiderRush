@@ -17,7 +17,9 @@ SHIFT_DURATION = 120
 ON_TIME_SCORE = 100
 LATE_SCORE = 30
 UNDELIVERED_PENALTY = 50
-DISTANCE_PENALTY = 1
+# Gameplay balance: each travelled distance unit costs 0.1 points.
+# The original team specification used 1; this is an agreed-rule change if adopted.
+DISTANCE_PENALTY = 0.1
 
 # Default navigation algorithm
 DEFAULT_ALGORITHM = "A*"
