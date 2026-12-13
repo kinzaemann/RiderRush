@@ -297,7 +297,21 @@ def header(surface, text, y, count=None):
         put(surface, count, 13, (43, 20, 3), center[0], y, True, "center")
 
 
+def priority_position(state, order):
+    if order is None:
+        return None
+
+    for rider in state.riders:
+        if rider.rider_id == order.assigned_rider:
+            if order.order_id in rider.assigned_orders:
+                return rider.assigned_orders.index(order.order_id) + 1
+
+    return None
+
+
 # ------------------------------------------------------------------- orders
+
+
 def _slip(surface, state, order, rect, chosen):
     surface.blit(paper(rect.w, rect.h, 9, 6), rect.topleft)
     stub_x = rect.right - 96
@@ -311,6 +325,21 @@ def _slip(surface, state, order, rect, chosen):
         label += f"  R{order.assigned_rider}"
     put(surface, label, 12, STATUS_INK.get(order.status, BROWN),
         rect.x + 84, rect.y + 16)
+    if state.mode == "Human":
+        priority = priority_position(state, order)
+
+        if priority is not None:
+            text = "1ST" if priority == 1 else "2ND"
+            color = (22, 163, 74) if priority == 1 else SLATE
+
+            badge = pygame.Rect(
+                rect.x + 210, rect.y + 5, 44, 21
+            )
+
+            box(surface, badge, 7, color)
+
+            put(surface, text, 12, (255, 255, 255),
+                badge.centerx, badge.centery, True, "center")
 
     font = theme.get_font(13, False)
     start = panels.node_name(state, order.restaurant)

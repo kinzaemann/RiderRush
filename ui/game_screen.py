@@ -401,7 +401,6 @@ def _best_values(results):
 
 
 def _draw_card(surface, name, result, rect, rank, win, stars):
-    color = panels.ALGORITHM_COLORS[name]
     if win:
         tint = sidebar.mix(sidebar.PANEL_FILL, theme.ASTAR_COLOR, 0.14)
         surface.blit(sidebar.rbox(rect.w, rect.h, 12, tint), rect.topleft)
@@ -429,9 +428,10 @@ def _draw_card(surface, name, result, rect, rank, win, stars):
         _say(surface, theme.get_font(17, True), "No route found",
              theme.TRAFFIC_COLOR, rect.x + 16, rect.y + 90)
         return
-    _say(surface, _face("bahnschrift", 32, True), _seconds(result["travel_time"]),
-         GREEN if win else (226, 232, 240), rect.right - 16, rect.y + 30,
-         "right")
+    time_text = _seconds(result["travel_time"])
+    time_color = GREEN if win else (226, 232, 240)
+    _say(surface, _face("bahnschrift", 32, True), time_text,
+         time_color, rect.right - 16, rect.y + 30, "right")
     rows = [("Explored", result["nodes_explored"]),
             ("Distance", result["distance"]),
             ("Stops", len(result["path"]))]
@@ -563,7 +563,15 @@ def draw_game_screen(surface, state):
         if (rider.rider_id == state.selected_rider_id
                 and len(rider.assigned_orders) >= rider.capacity):
             ASSIGN.disabled = True
-    PRIORITY.disabled = not picked
+        selected_order = next(
+            (o for o in state.orders
+             if o.order_id == state.selected_order_id),
+            None
+        )
+
+    priority = sidebar.priority_position(state, selected_order)
+
+    PRIORITY.disabled = priority is None or priority == 1
     LOG.selected = _view["log"]
 
     for button in side:
