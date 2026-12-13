@@ -11,7 +11,7 @@ MULTIPLIERS = {
 }
 
 
-def update_traffic(city, elapsed_time):
+def update_traffic(city, elapsed_time, difficulty="Medium"):
     """Update road travel times according to traffic."""
 
     graph = city["graph"]
@@ -39,10 +39,17 @@ def update_traffic(city, elapsed_time):
                 + period * 5
             ) % 9
 
-            # Select traffic level
-            if value < 5:
+            limits = {
+                "Easy": (7, 8),
+                "Medium": (5, 7),
+                "Hard": (3, 5)
+            }
+
+            low_limit, medium_limit = limits[difficulty]
+
+            if value < low_limit:
                 level = "Low"
-            elif value < 7:
+            elif value < medium_limit:
                 level = "Medium"
             else:
                 level = "High"

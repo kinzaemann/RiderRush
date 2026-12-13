@@ -42,7 +42,7 @@ def start_shift(state):
     )
 
     load_scenario(state, state._scenario)
-    update_traffic(state.city, 0)
+    update_traffic(state.city, 0, state.difficulty)
     release_orders(state, state._scenario)
 
     if state.mode == "AI":
@@ -73,7 +73,7 @@ def update_game(state, dt):
         0.0, state.time_left - dt
     )
 
-    update_traffic(state.city, state.elapsed_time)
+    update_traffic(state.city, state.elapsed_time, state.difficulty)
 
     new_orders = release_orders(state, state._scenario)
 
