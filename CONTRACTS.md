@@ -238,7 +238,7 @@ The AI must not use future order or traffic information.
 - On-time delivery: +100.
 - Late delivery: +30.
 - Undelivered order at the end: −50.
-- Actual distance travelled: −1 per distance unit.
+- Actual distance travelled: −0.1 per distance unit.
 
 Each generated order must be counted exactly once in the final delivery outcome categories.
 

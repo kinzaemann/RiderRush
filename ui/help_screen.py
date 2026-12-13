@@ -156,7 +156,8 @@ def _glyph(kind, d=88, color=theme.ORANGE):
         pygame.draw.rect(big, theme.ORANGE,
                          (c - 26 * k, c - 12 * k, 52 * k, 24 * k),
                          border_radius=int(12 * k))
-        dots = [(c - 11 * k, c), (c - 3 * k, c + 7 * k), (c + 11 * k, c - 6 * k)]
+        dots = [(c - 11 * k, c), (c - 3 * k, c + 7 * k),
+                (c + 11 * k, c - 6 * k)]
         pygame.draw.lines(big, INK, False, dots, int(4.5 * k))
         for dot in dots:
             pygame.draw.circle(big, INK, dot, int(2.2 * k))
@@ -294,7 +295,8 @@ def _draw_scoring(surface):
     tiles = [("+100", "ON TIME", "Delivered in time", GREEN),
              ("+30", "LATE", "Delivered, but late", YELLOW),
              ("-50", "UNDELIVERED", "Never delivered", RED_TEXT),
-             ("-1", "EACH DISTANCE UNIT", "Every unit travelled", theme.TEXT)]
+             ("-0.1", "EACH DISTANCE UNIT", "Every unit travelled",
+              theme.TEXT)]
     for i, (value, label, sub, color) in enumerate(tiles):
         tile = pygame.Rect(64 + i * 294, 172, 270, 220)
         _card(surface, tile)
@@ -309,7 +311,7 @@ def _draw_scoring(surface):
     _card(surface, box)
     _heading(surface, "EXAMPLE", box.x + 28, box.y + 38, 26, theme.ORANGE)
     parts = [("2 on time", "+200", GREEN), ("1 late", "+30", YELLOW),
-             ("80 distance units", "-80", RED_TEXT)]
+             ("80 distance units", "-8", RED_TEXT)]
     x = box.x + 28
     for text, value, color in parts:
         small = theme.get_font(17)
@@ -330,7 +332,7 @@ def _draw_scoring(surface):
                               sidebar.mix(sidebar.PANEL_FILL, GREEN, 0.2)),
                  total.topleft)
     surface.blit(sidebar.ring(total.w, total.h, 14, GREEN, 2), total.topleft)
-    _say(surface, _face("bahnschrift", 44, True), "150", GREEN,
+    _say(surface, _face("bahnschrift", 44, True), "222", GREEN,
          total.centerx, total.y + 34, "center")
     _say(surface, theme.get_font(17), "points", SOFT, total.centerx,
          total.y + 66, "center")

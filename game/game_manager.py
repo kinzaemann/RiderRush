@@ -130,7 +130,10 @@ def move_riders(state, dt):
         if (
             rider.edge_progress > 0
             and rider.current_path
-            and rider.current_path[-1] != destination
+            and (
+                rider.current_path[-1] != destination
+                or rider.algorithm != algorithm
+            )
         ):
             rider.current_path = rider.current_path[
                 :rider.path_index + 2
@@ -162,7 +165,8 @@ def move_riders(state, dt):
             route_is_current = (
                 rider.current_path
                 and rider.current_path[-1] == destination
-                and rider.path_index < len(rider.current_path)
+                and rider.algorithm == algorithm
+                and rider.path_index < len(rider.current_path) - 1
             )
 
             if not route_is_current:
@@ -288,11 +292,22 @@ def handle_action(state, action):
 
     elif name == "select_order":
         state.selected_order_id = action.get("order_id")
+        state.route_result = None
+        state.route_comparison = {}
 
     elif name == "select_rider":
         state.selected_rider_id = action.get("rider_id")
+        state.route_result = None
+        state.route_comparison = {}
+
     elif name == "compare_routes":
         compare_routes(state)
+        state.paused = True
+
+    elif name == "close_comparison":
+        state.route_result = None
+        state.route_comparison = {}
+        state.paused = False
 
     elif state.mode == "Human":
 
@@ -320,7 +335,8 @@ def handle_action(state, action):
 
 
 def compare_routes(state):
-
+    state.route_result = None
+    state.route_comparison = {}
     order = get_order(state, state.selected_order_id)
     rider = get_rider(state, state.selected_rider_id)
 

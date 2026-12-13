@@ -619,6 +619,7 @@ def handle_game_event(event, state):
     if popup == "compare":
         if CLOSE.handle_event(event):
             _view["popup"] = None
+            return {"action": "close_comparison"}
         return None
     if popup == "confirm":
         if NO.handle_event(event):
